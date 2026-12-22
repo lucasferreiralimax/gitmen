@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from gitmen.main import UsageError, parse_args
+from gitmen.main import UsageError, is_legacy, parse_args, raw_run_args
 
 
 def test_defaults():
@@ -67,3 +67,30 @@ def test_missing_value(argv):
 def test_unknown_option():
     with pytest.raises(UsageError):
         parse_args(["--wat"])
+
+
+@pytest.mark.parametrize(
+    "argv,legacy",
+    [
+        (["-u", "app"], True),
+        (["-b", "~/x", "-g"], True),
+        (["--no-push", "-u", "app"], True),
+        (["update", "app"], False),
+        (["-b", "~/x", "status"], False),
+        (["ng", "app"], False),
+        (["clone", "user"], False),
+        (["--help"], False),
+        (["-v"], False),
+        ([], False),
+    ],
+)
+def test_is_legacy(argv, legacy):
+    assert is_legacy(argv) is legacy
+
+
+def test_raw_run_args_keeps_double_dash():
+    assert raw_run_args(["-b", "x", "run", "npm", "run", "lint", "--", "--fix"]) == [
+        "npm", "run", "lint", "--", "--fix",
+    ]
+    assert raw_run_args(["run", "--help"]) is None
+    assert raw_run_args(["status"]) is None
