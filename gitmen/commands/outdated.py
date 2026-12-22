@@ -2,6 +2,8 @@ import shlex
 import subprocess
 import sys
 
+from ..utils import windowsOS
+
 import inquirer
 from rich.markup import escape
 
@@ -111,13 +113,18 @@ def _print_details(outdated):
     ui.console.print(tbl)
 
 
-def build_command(base_dir, projects, ignored, commit_message):
+def build_command(base_dir, projects, ignored, commit_message, windows=None):
+    """Comando equivalente, com as aspas do shell do sistema (cmd/PowerShell no Windows)."""
+    windows = windowsOS if windows is None else windows
     parts = ["gitmen", "-b", ui.short_path(base_dir), "update", ",".join(projects)]
     if ignored:
         parts += ["--ignore", ",".join(ignored)]
     if commit_message:
         parts += ["-m", commit_message]
-    return " ".join(shlex.quote(p) if not p.startswith("~") else p for p in parts)
+    if windows:
+        return subprocess.list2cmdline(parts)
+    # ~ sem aspas, para o shell expandir
+    return " ".join(p if p.startswith("~") and " " not in p else shlex.quote(p) for p in parts)
 
 
 def _prompt(questions):

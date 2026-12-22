@@ -99,9 +99,17 @@ def test_bump_counts():
     assert bump_counts(outdated) == {"major": 1, "minor": 1, "patch": 2}
 
 
-def test_build_command_quotes():
-    cmd = build_command("/tmp/x y", ["a", "b"], ["react"], "chore: deps")
+def test_build_command_quotes_posix(monkeypatch):
+    monkeypatch.setattr(ui, "short_path", lambda path: path)
+    cmd = build_command("/tmp/x y", ["a", "b"], ["react"], "chore: deps", windows=False)
     assert cmd == "gitmen -b '/tmp/x y' update a,b --ignore react -m 'chore: deps'"
+    assert build_command("~/code", ["a"], [], "", windows=False) == "gitmen -b ~/code update a"
+
+
+def test_build_command_quotes_windows(monkeypatch):
+    monkeypatch.setattr(ui, "short_path", lambda path: path)
+    cmd = build_command("C:\\Users\\x y", ["a"], [], "chore: deps", windows=True)
+    assert cmd == 'gitmen -b "C:\\Users\\x y" update a -m "chore: deps"'
 
 
 def test_parse_ng_update_output():
