@@ -114,17 +114,20 @@ def _print_details(outdated):
     ui.console.print(tbl)
 
 
-_PS_SAFE = re.compile(r"^[A-Za-z0-9_.:\\/@,~+=-]+$")
+_PS_SAFE = re.compile(r"[A-Za-z0-9_.:\\/@,~+=-]+")
+# O PowerShell trata as aspas tipográficas como aspas simples também
+_PS_SINGLE_QUOTES = re.compile("(['\u2018\u2019\u201a\u201b])")
 
 
 def powershell_quote(arg):
     """
     Aspas do PowerShell: entre aspas simples nada é expandido ($, ;, `, $(...)).
-    Aspas simples dentro do texto são dobradas.
+    Toda aspa simples (inclusive as tipográficas) dentro do texto é dobrada.
+    fullmatch: uma quebra de linha no final não passa como "segura".
     """
-    if _PS_SAFE.match(arg):
+    if _PS_SAFE.fullmatch(arg):
         return arg
-    return "'" + arg.replace("'", "''") + "'"
+    return "'" + _PS_SINGLE_QUOTES.sub(r"\1\1", arg) + "'"
 
 
 def build_command(base_dir, projects, ignored, commit_message, windows=None):

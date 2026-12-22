@@ -122,6 +122,12 @@ def test_build_command_quotes_windows(monkeypatch):
         ("$(Remove-Item x)", "'$(Remove-Item x)'"),
         ("it's", "'it''s'"),
         ("a`b", "'a`b'"),
+        ("x\u2018y", "'x\u2018\u2018y'"),
+        ("x\u2019; rm y", "'x\u2019\u2019; rm y'"),
+        ("x\u201ay", "'x\u201a\u201ay'"),
+        ("x\u201by", "'x\u201b\u201by'"),
+        ("app\n", "'app\n'"),
+        ("app\nRemove-Item x", "'app\nRemove-Item x'"),
     ],
 )
 def test_powershell_quote(arg, quoted):
