@@ -1,28 +1,31 @@
 import os
+import re
 import subprocess
 import i18n
-import re
 from rich.console import Console
 from rich.rule import Rule
-from ..utils import deps_logs, logger_expection
+from ..utils import deps_logs, log_exception, run, split_list, git_commit_and_push
 
 console = Console()
 
+DEFAULT_COMMIT_MESSAGE = "update: deps of project"
+
+
+def parse_ng_update_output(output):
+    """Extrai os pacotes sugeridos pelo `ng update` (ex.: @angular/core, @angular/cli)."""
+    return list(dict.fromkeys(re.findall(r"ng update (@?\w[\w./-]*)", output or "")))
+
 
 # Função para atualizar dependências de um projeto angular
-def angular_update(projects, ignored_dependencies, commit_message, base_dir):
-    project_list = projects.split(",")
+def angular_update(projects, ignored_dependencies, commit_message, base_dir, push=True):
+    ignored = set(split_list(ignored_dependencies))
 
-    for project in project_list:
+    for project in split_list(projects):
         full_path = os.path.join(base_dir, project)
 
         if not os.path.isdir(full_path):
-            console.print(
-                i18n.t("update.up_directory_not_exist").format(fullpath=full_path)
-            )
+            console.print(i18n.t("update.up_directory_not_exist", fullpath=full_path))
             continue
-
-        os.chdir(full_path)
 
         console.print(
             f":sparkles: {i18n.t('update.up_checking_outdated', fullpath=f'[bold white]{project}[/bold white]')}"
@@ -30,50 +33,28 @@ def angular_update(projects, ignored_dependencies, commit_message, base_dir):
         console.print(Rule(style="grey11"))
 
         try:
-            # Regex to find 'ng update' commands
-            pattern = r"ng update (@angular/[^\s]+)"
-            patternDep = r"@angular/([^\s]+)"
-            text_result = subprocess.run(
-                ["ng", "update"], check=True, text=True, stdout=subprocess.PIPE
+            text_result = run(
+                ["npx", "ng", "update"], cwd=full_path, check=True, text=True, capture_output=True
             )
-            packages = re.findall(pattern, text_result.stdout)
+            packages = [p for p in parse_ng_update_output(text_result.stdout) if p not in ignored]
 
-            if commit_message == "update: deps of project":
-                package_names = [
-                    re.search(patternDep, package).group(1) for package in packages
-                ]
-                commit_message = "update angular: " + ", ".join(package_names)
+            if not packages:
+                console.print(
+                    f":white_check_mark: [bold]{i18n.t('update.up_all_to_date', fullpath=f'[bold white]{project}[/bold white]')}[/bold]"
+                )
+                console.print(Rule(style="grey11"))
+                continue
 
-            deps_logs(deps_up=packages)
-            console.print(
-                f":fire: [bold yellow1]{i18n.t('update.up_outdated_found')}[/]"
-            )
+            message = commit_message
+            if message == DEFAULT_COMMIT_MESSAGE:
+                message = "update angular: " + ", ".join(p.split("/")[-1] for p in packages)
+
+            deps_logs(deps_up=packages, deps_off=sorted(ignored))
+            console.print(f":fire: [bold yellow1]{i18n.t('update.up_outdated_found')}[/]")
             console.print(Rule(style="grey11"))
 
             # Atualiza todos os pacotes desatualizados de uma vez
-            subprocess.run(
-                ["ng", "update"] + packages,
-                check=True,
-                text=True,
-                stdout=subprocess.PIPE,
-            )
-
-            # Adiciona mudanças ao Git, cria um commit e faz push
-            subprocess.run(["git", "status"], check=True)
-            subprocess.run(
-                ["git", "add", "package.json", "package-lock.json"], check=True
-            )
-            subprocess.run(["git", "commit", "-m", commit_message], check=True)
-            subprocess.run(["git", "push"], check=True)
-            console.print(Rule(style="grey11"))
-
-            console.print(
-                f":fire: [bright_cyan]{i18n.t('update.up_git_commit_message')}[/] [bold white]{commit_message}[/]"
-            )
-            console.print(Rule(style="grey11"))
-            console.print(f":fire: [bright_cyan]{i18n.t('update.up_git_push')}[/]")
-            console.print(Rule(style="grey11"))
+            run(["npx", "ng", "update", *packages], cwd=full_path, check=True)
+            git_commit_and_push(full_path, message, push=push)
         except subprocess.CalledProcessError as e:
-            logger_expection(e=e, full_path=full_path)
-
-        os.chdir("..")
+            log_exception(e=e, full_path=full_path)

@@ -1,43 +1,51 @@
-import os
+import shlex
 import subprocess
-import platform
 import i18n
 from rich.console import Console
 from rich.rule import Rule
 from ..codeArt import gitmenArt
+from ..utils import list_project_dirs, run, windowsOS
 
 console = Console()
-windowsOS = platform.system() == "Windows"
 
-# Função para instalar dependências em todos os projetos
+
+def build_script_command(script_run):
+    """
+    Aceita uma string (`gitmen -s "npm run build"`) ou a lista de argumentos
+    (`gitmen -s npm run build`). No Windows o comando vai como string para o shell.
+    """
+    if isinstance(script_run, str):
+        return script_run if windowsOS else shlex.split(script_run)
+    if len(script_run) == 1:
+        return build_script_command(script_run[0])
+    return subprocess.list2cmdline(script_run) if windowsOS else list(script_run)
+
+
+# Função para rodar um comando em todos os projetos com package.json
 def script(base_dir, script_run):
-    for dir in os.listdir(base_dir):
-        full_path = os.path.join(base_dir, dir)
-        if os.path.isdir(full_path):
-            package_json_path = os.path.join(full_path, "package.json")
-            if os.path.exists(package_json_path):
-                os.chdir(full_path)
-                try:
-                    console.print(
-                        f":sparkles: {i18n.t('script.installing', fullpath=f'[bold white]{dir}[/bold white]')}"
-                    )
+    command = build_script_command(script_run)
+    if not command:
+        console.print(f":exclamation: {i18n.t('script.empty_command')}")
+        return
 
-                    command = script_run.split()
+    for name, full_path in list_project_dirs(base_dir, "package.json"):
+        console.print(
+            f":sparkles: {i18n.t('script.installing', fullpath=f'[bold white]{name}[/bold white]')}"
+        )
+        try:
+            result = run(command, cwd=full_path)
+            if result.returncode != 0:
+                console.print(
+                    f":exclamation: {i18n.t('script.install_error', fullpath=f'[bold red]{full_path}[/bold red]')}"
+                )
+        except FileNotFoundError as e:
+            console.print(
+                f":exclamation: {i18n.t('script.install_error', fullpath=f'[bold red]{full_path}[/bold red]')}"
+            )
+            console.print(str(e), markup=False)
+            break
 
-                    result = subprocess.run(
-                        command, stdout=subprocess.PIPE, text=True, shell=windowsOS
-                    )
-
-                    console.print(result.stdout)
-
-                except subprocess.CalledProcessError as e:
-                    console.print(
-                        f":exclamation: {i18n.t('script.install_error', fullpath=f'[bold red]{full_path}[/bold red]')}"
-                    )
-                    console.print(e.stderr)
-
-                os.chdir("..")
-                console.print(Rule(style="grey11"))
+        console.print(Rule(style="grey11"))
 
     console.print(f"[bold red]{gitmenArt}[/bold red]")
     console.print(f":white_check_mark: {i18n.t('script.complete_status')}")
