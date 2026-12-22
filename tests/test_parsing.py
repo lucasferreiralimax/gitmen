@@ -99,9 +99,35 @@ def test_bump_counts():
     assert bump_counts(outdated) == {"major": 1, "minor": 1, "patch": 2}
 
 
-def test_build_command_quotes():
-    cmd = build_command("/tmp/x y", ["a", "b"], ["react"], "chore: deps")
+def test_build_command_quotes_posix(monkeypatch):
+    monkeypatch.setattr(ui, "short_path", lambda path: path)
+    cmd = build_command("/tmp/x y", ["a", "b"], ["react"], "chore: deps", windows=False)
     assert cmd == "gitmen -b '/tmp/x y' update a,b --ignore react -m 'chore: deps'"
+    assert build_command("~/code", ["a"], [], "", windows=False) == "gitmen -b ~/code update a"
+
+
+def test_build_command_quotes_windows(monkeypatch):
+    monkeypatch.setattr(ui, "short_path", lambda path: path)
+    cmd = build_command("C:\\Users\\x y", ["a"], [], "chore: deps", windows=True)
+    assert cmd == "gitmen -b 'C:\\Users\\x y' update a -m 'chore: deps'"
+
+
+@pytest.mark.parametrize(
+    "arg,quoted",
+    [
+        ("my-app,web", "my-app,web"),
+        ("C:\\code", "C:\\code"),
+        ("chore: deps", "'chore: deps'"),
+        ("x; rm -r ~", "'x; rm -r ~'"),
+        ("$(Remove-Item x)", "'$(Remove-Item x)'"),
+        ("it's", "'it''s'"),
+        ("a`b", "'a`b'"),
+    ],
+)
+def test_powershell_quote(arg, quoted):
+    from gitmen.commands.outdated import powershell_quote
+
+    assert powershell_quote(arg) == quoted
 
 
 def test_parse_ng_update_output():
