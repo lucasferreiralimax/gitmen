@@ -91,3 +91,26 @@ def test_build_script_command(monkeypatch):
     assert build_script_command(["npm run build"]) == ["npm", "run", "build"]
     assert build_script_command(["node", "-e", "console.log('a b')"]) == ["node", "-e", "console.log('a b')"]
     assert build_script_command('npm run "my script"') == ["npm", "run", "my script"]
+
+
+def test_resolve_executable_ignores_relative_path_entries():
+    from gitmen.utils import resolve_executable
+
+    files = {
+        os.path.join("C:\\Program Files\\Git\\cmd", "git.exe"),
+        os.path.join("C:\\nodejs", "npm.cmd"),
+        os.path.join(".", "git.cmd"),  # plantado na pasta atual
+    }
+    isfile = files.__contains__
+    path_env = ".;relative\\bin;C:\\Program Files\\Git\\cmd;\"C:\\nodejs\""
+    pathext = ".COM;.EXE;.BAT;.CMD"
+
+    if os.name == "nt":
+        assert resolve_executable("git", path_env, pathext, isfile).lower().endswith("git.exe")
+        assert resolve_executable("npm", path_env, pathext, isfile).lower().endswith("npm.cmd")
+    else:
+        # Fora do Windows, "C:\\..." não é caminho absoluto: nada pode ser achado,
+        # e em especial nunca o git.cmd da pasta atual
+        assert resolve_executable("git", path_env, pathext, isfile) is None
+
+    assert resolve_executable("missing", path_env, pathext, isfile) is None

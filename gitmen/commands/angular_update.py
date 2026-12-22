@@ -33,8 +33,10 @@ def angular_update(projects, ignored_dependencies, commit_message, base_dir, pus
         console.print(Rule(style="grey11"))
 
         try:
+            # --no-install: usa só o @angular/cli do projeto. Sem isso o npx
+            # baixaria do registro o pacote "ng", que não é o CLI do Angular.
             text_result = run(
-                ["npx", "ng", "update"], cwd=full_path, check=True, text=True, capture_output=True
+                ["npx", "--no-install", "ng", "update"], cwd=full_path, check=True, text=True, capture_output=True
             )
             packages = [p for p in parse_ng_update_output(text_result.stdout) if p not in ignored]
 
@@ -54,7 +56,7 @@ def angular_update(projects, ignored_dependencies, commit_message, base_dir, pus
             console.print(Rule(style="grey11"))
 
             # Atualiza todos os pacotes desatualizados de uma vez
-            run(["npx", "ng", "update", *packages], cwd=full_path, check=True)
+            run(["npx", "--no-install", "ng", "update", *packages], cwd=full_path, check=True)
             git_commit_and_push(full_path, message, push=push)
         except subprocess.CalledProcessError as e:
             log_exception(e=e, full_path=full_path)

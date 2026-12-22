@@ -13,9 +13,52 @@ windowsOS = platform.system() == "Windows"
 LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml")
 
 
+def resolve_executable(name, path_env, pathext_env, isfile=os.path.isfile):
+    """
+    Procura `name` só nas pastas ABSOLUTAS do PATH, nunca na pasta atual.
+    No Windows o cmd.exe e o shutil.which olham a pasta atual primeiro, o que
+    permitiria a um repositório clonado plantar um git.cmd/npm.cmd.
+    """
+    if os.path.dirname(name):
+        return name
+    exts = [e.lower() for e in (pathext_env or ".COM;.EXE;.BAT;.CMD").split(";") if e]
+    candidates = [name] if os.path.splitext(name)[1].lower() in exts else []
+    candidates += [name + ext for ext in exts]
+    for directory in (path_env or "").split(";"):
+        directory = directory.strip().strip('"')
+        if not directory or not os.path.isabs(directory):
+            continue
+        for candidate in candidates:
+            full = os.path.join(directory, candidate)
+            if isfile(full):
+                return full
+    return None
+
+
+def _windows_command(command):
+    """Devolve (comando, shell) seguros para o Windows."""
+    if isinstance(command, str):
+        # Comando livre do usuário (-s): precisa do shell
+        return command, True
+    resolved = resolve_executable(
+        command[0], os.environ.get("PATH", ""), os.environ.get("PATHEXT", "")
+    )
+    if not resolved:
+        raise FileNotFoundError(f"{command[0]} not found in PATH")
+    command = [resolved, *command[1:]]
+    # .cmd/.bat (npm, npx) só rodam via cmd.exe; .exe (git) roda direto, sem shell
+    shell = os.path.splitext(resolved)[1].lower() in (".cmd", ".bat")
+    return command, shell
+
+
 def run(command, cwd=None, **kwargs):
-    """subprocess.run com shell no Windows (necessário para npm/npx/ng)."""
-    kwargs.setdefault("shell", windowsOS)
+    """subprocess.run que no Windows resolve o executável sem olhar a pasta atual."""
+    if windowsOS:
+        command, shell = _windows_command(command)
+        kwargs.setdefault("shell", shell)
+        env = dict(kwargs.pop("env", None) or os.environ)
+        env["NoDefaultCurrentDirectoryInExePath"] = "1"
+        kwargs["env"] = env
     return subprocess.run(command, cwd=cwd, **kwargs)
 
 
