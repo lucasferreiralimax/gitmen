@@ -1,3 +1,4 @@
+import re
 import shlex
 import subprocess
 import sys
@@ -113,8 +114,24 @@ def _print_details(outdated):
     ui.console.print(tbl)
 
 
+_PS_SAFE = re.compile(r"^[A-Za-z0-9_.:\\/@,~+=-]+$")
+
+
+def powershell_quote(arg):
+    """
+    Aspas do PowerShell: entre aspas simples nada é expandido ($, ;, `, $(...)).
+    Aspas simples dentro do texto são dobradas.
+    """
+    if _PS_SAFE.match(arg):
+        return arg
+    return "'" + arg.replace("'", "''") + "'"
+
+
 def build_command(base_dir, projects, ignored, commit_message, windows=None):
-    """Comando equivalente, com as aspas do shell do sistema (cmd/PowerShell no Windows)."""
+    """
+    Comando equivalente para mostrar e copiar (nunca é executado pelo gitmen).
+    Usa as aspas do PowerShell no Windows e as do sh nos demais sistemas.
+    """
     windows = windowsOS if windows is None else windows
     parts = ["gitmen", "-b", ui.short_path(base_dir), "update", ",".join(projects)]
     if ignored:
@@ -122,7 +139,7 @@ def build_command(base_dir, projects, ignored, commit_message, windows=None):
     if commit_message:
         parts += ["-m", commit_message]
     if windows:
-        return subprocess.list2cmdline(parts)
+        return " ".join(powershell_quote(p) for p in parts)
     # ~ sem aspas, para o shell expandir
     return " ".join(p if p.startswith("~") and " " not in p else shlex.quote(p) for p in parts)
 

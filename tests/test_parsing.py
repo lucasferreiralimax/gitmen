@@ -109,7 +109,25 @@ def test_build_command_quotes_posix(monkeypatch):
 def test_build_command_quotes_windows(monkeypatch):
     monkeypatch.setattr(ui, "short_path", lambda path: path)
     cmd = build_command("C:\\Users\\x y", ["a"], [], "chore: deps", windows=True)
-    assert cmd == 'gitmen -b "C:\\Users\\x y" update a -m "chore: deps"'
+    assert cmd == "gitmen -b 'C:\\Users\\x y' update a -m 'chore: deps'"
+
+
+@pytest.mark.parametrize(
+    "arg,quoted",
+    [
+        ("my-app,web", "my-app,web"),
+        ("C:\\code", "C:\\code"),
+        ("chore: deps", "'chore: deps'"),
+        ("x; rm -r ~", "'x; rm -r ~'"),
+        ("$(Remove-Item x)", "'$(Remove-Item x)'"),
+        ("it's", "'it''s'"),
+        ("a`b", "'a`b'"),
+    ],
+)
+def test_powershell_quote(arg, quoted):
+    from gitmen.commands.outdated import powershell_quote
+
+    assert powershell_quote(arg) == quoted
 
 
 def test_parse_ng_update_output():
