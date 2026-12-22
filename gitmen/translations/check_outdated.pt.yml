@@ -13,3 +13,5 @@ pt:
   command_executed_successfully: "Comando executado com sucesso"
   command_failed: "Falha ao executar o comando"
   command_execution_error: "Erro ao executar o comando"
+  no_projects_selected: "Nenhum projeto selecionado."
+  command_copied: "Comando copiado para a área de transferência."

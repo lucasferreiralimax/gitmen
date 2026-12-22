@@ -13,3 +13,5 @@ en:
   command_executed_successfully: "Command executed successfully"
   command_failed: "Command failed"
   command_execution_error: "Error executing command"
+  no_projects_selected: "No projects selected."
+  command_copied: "Command copied to the clipboard."

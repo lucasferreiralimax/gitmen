@@ -12,3 +12,6 @@ pt:
   select_language: "Selecionar idioma"
   exit: "Sair"
   goodbye_message: "Gitmen saindo, Adeus."
+  enter_repos: "Nomes dos repositórios separados por vírgula (Enter para clonar todos)"
+  interrupted: "Execução do Gitmen interrompida; saindo."
+  error: "Erro:"

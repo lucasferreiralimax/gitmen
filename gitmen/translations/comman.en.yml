@@ -12,3 +12,6 @@ en:
   select_language: "Select language"
   exit: "Exit"
   goodbye_message: "Gitmen exiting, Good bye."
+  enter_repos: "Repository names separated by commas (Enter to clone all)"
+  interrupted: "Gitmen execution interrupted; exiting."
+  error: "Error:"

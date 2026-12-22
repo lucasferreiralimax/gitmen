@@ -1,4 +1,5 @@
 en:
-  installing: "Rodando script em %{fullpath}"
-  install_error: "Erro ao rodar script em %{fullpath}:"
-  complete_status: "Script concluído."
+  installing: "Running script in %{fullpath}"
+  install_error: "Error running script in %{fullpath}:"
+  empty_command: "No command given to -s."
+  complete_status: "Script completed."

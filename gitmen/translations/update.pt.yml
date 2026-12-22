@@ -14,3 +14,4 @@ pt:
   up_error_details: "Erro: %{errors}"
   up_git_commit_message: "Commit realizado com a mensagem"
   up_git_push: "Push realizado para o repositório remoto"
+  up_nothing_to_commit: "Nenhuma alteração para commitar."

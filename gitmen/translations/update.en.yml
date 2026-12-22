@@ -14,3 +14,4 @@ en:
   up_error_details: "Error details: %{errors}"
   up_git_commit_message: "Commit made with message"
   up_git_push: "Push made to remote repository"
+  up_nothing_to_commit: "No changes to commit."
