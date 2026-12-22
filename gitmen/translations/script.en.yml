@@ -1,5 +1,0 @@
-en:
-  installing: "Running script in %{fullpath}"
-  install_error: "Error running script in %{fullpath}:"
-  empty_command: "No command given to -s."
-  complete_status: "Script completed."

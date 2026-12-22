@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gitmen"
+version = "0.6.0"
+description = "CLI to manage many Git and Node.js projects at once: update dependencies, status, pull, audit and clone."
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "lucasferreiralimax" }]
+keywords = ["git", "github", "cli", "npm", "dependencies", "monorepo", "projects"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: Software Development :: Version Control :: Git",
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "typer>=0.12",
+    "rich>=13",
+    "python-i18n[YAML]",
+    "inquirer",
+    "pyperclip",
+    "requests",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+gitmen = "gitmen.main:app"
+
+[project.urls]
+Homepage = "https://github.com/lucasferreiralimax/gitmen"
+Issues = "https://github.com/lucasferreiralimax/gitmen/issues"
+Changelog = "https://github.com/lucasferreiralimax/gitmen/blob/master/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+include = ["gitmen*"]
+
+[tool.setuptools.package-data]
+gitmen = ["translations/*.yml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

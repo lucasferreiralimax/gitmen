@@ -1,5 +1,0 @@
-pt:
-  installing: "Rodando script em %{fullpath}"
-  install_error: "Erro ao rodar script em %{fullpath}:"
-  empty_command: "Nenhum comando informado para -s."
-  complete_status: "Script concluído."

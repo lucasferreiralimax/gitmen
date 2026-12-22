@@ -5,15 +5,26 @@ import platform
 import subprocess
 
 import i18n
-import inquirer
 
-CONFIG_FILE = os.path.expanduser("~/.gitmen_config.json")
+CONFIG_FILE = os.environ.get("GITMEN_CONFIG") or os.path.expanduser("~/.gitmen_config.json")
 SUPPORTED_LANGUAGES = ["en", "pt"]
+
+
+# Chaves aceitas por `gitmen config set` e seus valores padrão
+DEFAULTS = {
+    "base_dir": "~/Documents",
+    "ignore": [],
+    "commit_message": "update: deps of project",
+    "push": True,
+    "language": None,
+}
+BOOLEAN_TRUE = ("1", "true", "yes", "y", "on", "sim", "s")
+BOOLEAN_FALSE = ("0", "false", "no", "n", "off", "nao", "não")
 
 
 def save_config(config):
     with open(CONFIG_FILE, "w") as f:
-        json.dump(config, f)
+        json.dump(config, f, indent=2, ensure_ascii=False)
 
 
 def load_config():
@@ -26,6 +37,42 @@ def load_config():
     return {}
 
 
+def get_setting(key):
+    value = load_config().get(key, DEFAULTS.get(key))
+    if key == "base_dir":
+        return os.path.expanduser(value or DEFAULTS["base_dir"])
+    return value
+
+
+def parse_setting(key, raw):
+    """Converte o texto de `gitmen config set` no tipo da chave. Lança ValueError."""
+    if key not in DEFAULTS:
+        raise ValueError(key)
+    if key == "ignore":
+        return [item.strip() for item in raw.split(",") if item.strip()]
+    if key == "push":
+        if raw.lower() in BOOLEAN_TRUE:
+            return True
+        if raw.lower() in BOOLEAN_FALSE:
+            return False
+        raise ValueError(raw)
+    if key == "language" and raw not in SUPPORTED_LANGUAGES:
+        raise ValueError(raw)
+    return raw
+
+
+def set_setting(key, value):
+    config = load_config()
+    config[key] = value
+    save_config(config)
+
+
+def unset_setting(key):
+    config = load_config()
+    config.pop(key, None)
+    save_config(config)
+
+
 def set_language(language):
     config = load_config()
     config["language"] = language
@@ -34,22 +81,6 @@ def set_language(language):
 
 def get_language():
     return load_config().get("language")
-
-
-def select_language():
-    questions = [
-        inquirer.List(
-            "language",
-            message=i18n.t("comman.select_language"),
-            choices=SUPPORTED_LANGUAGES,
-        ),
-    ]
-    answers = inquirer.prompt(questions)
-    if not answers:
-        return
-    set_language(answers["language"])
-    i18n.set("locale", answers["language"])  # Atualizar o idioma no i18n
-    print(i18n.t("comman.language_set", language=answers["language"]))
 
 
 def detect_system_language():

@@ -1,25 +1,34 @@
-from .projects_update import projects_update, projects_update_from_check
-from .ncu_update import ncu_update
-from .angular_update import angular_update
-from .expo_fix import expo_fix
-from .get_cli_version import get_cli_version
-from .check_outdated import check_outdated
-from .check_status import check_status
-from .check_github import check_github
-from .script import script
-from .clone_repos import clone_repos
+from .angular import angular_update
+from .audit import audit_all
+from .clone import clone_repos
+from .doctor import doctor
+from .expo import expo_fix
+from .github import check_github
+from .install import install_all
+from .ncu import ncu_update
+from .outdated import check_outdated
+from .pull import pull_all
+from .run import run_in_projects
+from .settings import language, set_config, show_config, unset_config
+from .status import check_status
+from .update import update_projects
 
-# Exportando funções/módulos
 __all__ = [
-    "projects_update",
-    "ncu_update",
     "angular_update",
-    "expo_fix",
-    "get_cli_version",
+    "audit_all",
+    "check_github",
     "check_outdated",
     "check_status",
-    "check_github",
-    "script",
-    "projects_update_from_check",
     "clone_repos",
+    "doctor",
+    "expo_fix",
+    "install_all",
+    "language",
+    "ncu_update",
+    "pull_all",
+    "run_in_projects",
+    "set_config",
+    "show_config",
+    "unset_config",
+    "update_projects",
 ]
