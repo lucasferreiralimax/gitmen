@@ -1,187 +1,210 @@
 #!/usr/bin/env python3
+"""Ponto de entrada: escolhe entre o CLI novo (subcomandos) e as flags antigas (-u, -g, ...)."""
 import os
 import sys
+
 import i18n
-import inquirer
-from rich.console import Console
-from rich.rule import Rule
-from .config import i18nConfig, select_language
-from .commands import (
-    projects_update,
-    ncu_update,
-    angular_update,
-    expo_fix,
-    get_cli_version,
-    check_outdated,
-    check_status,
-    check_github,
-    script,
-    clone_repos,
-)
-from .codeArt import gitmenArt
 
-console = Console()
+from . import commands, ui
+from .config import get_setting, i18nConfig
+from .utils import split_list
+
+DEFAULT_COMMIT_MESSAGE = "update: deps of project"
+
+# Flags do formato antigo, mantidas por compatibilidade
+LEGACY_FLAGS = {"-u", "-i", "-m", "-a", "-g", "-s", "-n", "--no-push"}
+GLOBAL_WITH_VALUE = {"-b", "--base"}
 
 
-# Função para exibir o uso correto do script
-def usage():
-    base_directory = os.path.expanduser("~/Documents")
-    console.print(f"[bold red]{gitmenArt}[/bold red]")
-    print(i18n.t("main.usage.description"))
-    for i in range(1, 10):
-        new_line = "line" + str(i)
-        print(i18n.t("main.usage." + new_line))
-
-    console.print(Rule(style="grey11"))
-
-    while True:
-        # Adicionar seleção interativa
-        questions = [
-            inquirer.List(
-                "choice",
-                message=i18n.t("comman.select_operation"),
-                choices=[
-                    i18n.t("comman.check_outdated_deps"),
-                    i18n.t("comman.check_git_status"),
-                    i18n.t("comman.clone_repos"),
-                    i18n.t("comman.check_github"),
-                    i18n.t("comman.select_language"),
-                    i18n.t("comman.exit"),
-                ],
-            ),
-        ]
-        answers = inquirer.prompt(questions)
-        choice = answers["choice"]
-
-        if choice == i18n.t("comman.check_outdated_deps"):
-            check_outdated(base_directory)
-            console.print(Rule(style="grey11"))
-        elif choice == i18n.t("comman.check_git_status"):
-            check_status(base_directory)
-            console.print(Rule(style="grey11"))
-        elif choice == i18n.t("comman.clone_repos"):
-            questions = [
-                inquirer.Text("username", message=i18n.t("comman.enter_username")),
-                inquirer.Text(
-                    "repo_input",
-                    message="Digite os nomes dos repositórios separados por vírgula (ou pressione Enter para clonar todos)",
-                    default="",
-                ),
-            ]
-            answers = inquirer.prompt(questions) or {}
-            username = (answers.get("username") or "").strip()
-            repo_input = (answers.get("repo_input") or "").strip()
-            selected = [r.strip() for r in repo_input.split(",") if r.strip()] if repo_input else None
-            clone_repos(username, base_directory, selected_repos=selected)
-            console.print(Rule(style="grey11"))
-        elif choice == i18n.t("comman.check_github"):
-            check_github()
-            console.print(Rule(style="grey11"))
-        elif choice == i18n.t("comman.select_language"):
-            select_language()
-            console.print(Rule(style="grey11"))
-        elif choice == i18n.t("comman.exit"):
-            console.print(f"[bold red]{gitmenArt}[/bold red]")
-            console.print(":skull: [bold red3]" + i18n.t("comman.goodbye_message") + "[/bold red3]")
-            break
-
-    sys.exit(0)
+class UsageError(Exception):
+    pass
 
 
-# Função principal do programa
+def first_command_index(argv):
+    """Índice do primeiro token que não é opção global (-b <dir>), ou None."""
+    i = 0
+    while i < len(argv):
+        if argv[i] in GLOBAL_WITH_VALUE:
+            i += 2
+            continue
+        return i
+    return None
+
+
+def is_legacy(argv):
+    i = first_command_index(argv)
+    return i is not None and argv[i] in LEGACY_FLAGS
+
+
+def raw_run_args(argv):
+    """Argumentos de `gitmen run ...` exatamente como digitados (o Typer descarta `--`)."""
+    i = first_command_index(argv)
+    if i is None or argv[i] != "run":
+        return None
+    rest = argv[i + 1:]
+    if not rest or rest[0] in ("-h", "--help"):
+        return None
+    return rest
+
+
+def parse_args(argv):
+    """
+    Formato antigo. Converte a linha de comando em opções sem executar nada:
+    a ordem dos argumentos (ex.: `-a -b dir`) não muda o resultado.
+    """
+    opts = {
+        "base_directory": os.path.expanduser(get_setting("base_dir")),
+        "project_directory": "",
+        "ignored_dependencies": "",
+        "type_update": "",
+        "commit_message": DEFAULT_COMMIT_MESSAGE,
+        "push": True,
+        "actions": [],
+        "script": None,
+        "clone": None,
+    }
+    args = list(argv)
+
+    def value(opt):
+        if not args or args[0].startswith("-"):
+            raise UsageError(i18n.t("main.missing_value", option=opt))
+        return args.pop(0)
+
+    def optional_project():
+        if args and not args[0].startswith("-"):
+            opts["project_directory"] = args.pop(0)
+
+    while args:
+        opt = args.pop(0)
+        if opt in ("-h", "--help"):
+            opts["actions"].append("help")
+        elif opt in ("-v", "--version"):
+            opts["actions"].append("version")
+        elif opt in ("-b", "--base"):
+            opts["base_directory"] = os.path.expanduser(value(opt))
+        elif opt == "-u":
+            opts["project_directory"] = value(opt)
+        elif opt == "-i":
+            opts["ignored_dependencies"] = value(opt)
+        elif opt == "-m":
+            opts["commit_message"] = value(opt)
+        elif opt == "--no-push":
+            opts["push"] = False
+        elif opt == "-a":
+            opts["actions"].append("check_outdated")
+        elif opt == "-g":
+            opts["actions"].append("check_status")
+        elif opt == "-s":
+            if not args:
+                raise UsageError(i18n.t("main.missing_value", option=opt))
+            opts["script"] = list(args)
+            args.clear()
+            opts["actions"].append("script")
+        elif opt == "-n":
+            opts["type_update"] = "ncu"
+            opts["project_directory"] = value(opt)
+        elif opt == "expo":
+            opts["type_update"] = "expo"
+            optional_project()
+        elif opt == "ng":
+            opts["type_update"] = "angular"
+            optional_project()
+        elif opt == "github":
+            opts["actions"].append("github")
+        elif opt == "clone":
+            username = value(opt)
+            repos = split_list(args.pop(0)) if args and not args[0].startswith("-") else None
+            opts["clone"] = (username, repos)
+            opts["actions"].append("clone")
+        elif opt == "language":
+            opts["actions"].append("language")
+        else:
+            raise UsageError(i18n.t("main.unknown_option", option=opt))
+
+    if opts["type_update"] and not opts["project_directory"]:
+        raise UsageError(i18n.t("main.missing_project"))
+
+    return opts
+
+
+def run_legacy(opts):
+    base = opts["base_directory"]
+    push = opts["push"]
+
+    if "help" in opts["actions"]:
+        run_cli(["--help"])
+        return
+    if "version" in opts["actions"]:
+        ui.console.print(f"[brand]gitmen[/] {ui.version()}")
+        return
+
+    for action in opts["actions"]:
+        if action == "check_outdated":
+            commands.check_outdated(base, push=push)
+        elif action == "check_status":
+            commands.check_status(base)
+        elif action == "script":
+            commands.run_in_projects(base, opts["script"])
+        elif action == "github":
+            commands.check_github()
+        elif action == "clone":
+            username, repos = opts["clone"]
+            commands.clone_repos(username, base, repos)
+        elif action == "language":
+            commands.language()
+
+    project = opts["project_directory"]
+    kind = opts["type_update"]
+    message = opts["commit_message"]
+    if kind == "ncu":
+        commands.ncu_update(project, base, commit_message=message, push=push)
+    elif kind == "expo":
+        commands.expo_fix(project, base)
+    elif kind == "angular":
+        commands.angular_update(project, base, ignore=opts["ignored_dependencies"], commit_message=message, push=push)
+    elif project:
+        commands.update_projects(
+            project, base, ignore=opts["ignored_dependencies"], commit_message=message, push=push
+        )
+
+    ui.console.print(f"[muted]{ui.t('legacy_hint')}[/]")
+
+
+def run_cli(argv):
+    from .cli import build_app
+
+    obj = {}
+    raw = raw_run_args(argv)
+    if raw:
+        obj["raw_run"] = raw
+    build_app()(args=argv, prog_name="gitmen", obj=obj)
+
+
 def app():
     try:
         i18nConfig()
-
-        # Verifica os parâmetros do script
-        if len(sys.argv) == 1:
-            usage()
-
-        project_directory = ""
-        ignored_dependencies = ""
-        type_update = ""
-        commit_message = "update: deps of project"
-        base_directory = os.path.expanduser("~/Documents")
-
-        # Processa os argumentos de linha de comando
-        args = sys.argv[1:]
-        while args:
-            opt = args.pop(0)
-            if opt == "-b":
-                base_directory = os.path.expanduser(args.pop(0))
-            elif opt == "-u":
-                project_directory = args.pop(0)
-            elif opt == "-i":
-                ignored_dependencies = args.pop(0)
-            elif opt == "-a":
-                check_outdated(base_directory)
-            elif opt == "-g":
-                check_status(base_directory)
-            elif opt == "-s":
-                script_run = " ".join(args)
-                script(base_directory, script_run)
-                sys.exit(0)
-            elif opt == "-n":
-                type_update = "ncu"
-                project_directory = args.pop(0)
-            elif opt == "expo":
-                type_update = "expo"
-            elif opt == "ng":
-                type_update = "angular"
-            elif opt == "-m":
-                commit_message = args.pop(0)
-            elif opt == "github":
-                check_github()
-                sys.exit(0)
-            elif opt == "clone":
-                username = args.pop(0)
-                repo_list = None
-                # se vier um segundo argumento (lista de repos), usa-o
-                if args and not args[0].startswith("-"):
-                    repo_arg = args.pop(0)
-                    repo_list = [r.strip() for r in repo_arg.split(",") if r.strip()]
-                else:
-                    # se não veio lista, pergunte interativamente antes de executar
-                    try:
-                        repo_input = input("Digite os nomes dos repositórios separados por vírgula (ou pressione Enter para clonar todos): ")
-                        repo_list = [r.strip() for r in repo_input.split(",") if r.strip()] if repo_input.strip() else None
-                    except EOFError:
-                        # em caso de falta de input (execução não interativa), mantém None para clonar todos
-                        repo_list = None
-                clone_repos(username, base_directory, selected_repos=repo_list)
-                sys.exit(0)
-            elif opt == "language":
-                select_language()
-                sys.exit(0)
-            elif opt in ("-v", "--version"):
-                get_cli_version()
-                sys.exit(0)
-            else:
-                usage()
-
-        # Executa o comando apropriado baseado nos parâmetros fornecidos
-        if type_update == "ncu":
-            ncu_update(project_directory, commit_message, base_directory)
-        if type_update == "expo":
-            expo_fix(project_directory, base_directory)
-        if type_update == "angular":
-            angular_update(
-                project_directory, ignored_dependencies, commit_message, base_directory
-            )
-        elif project_directory:
-            projects_update(
-                project_directory, ignored_dependencies, commit_message, base_directory
-            )
-
+        argv = sys.argv[1:]
+        if is_legacy(argv):
+            try:
+                opts = parse_args(argv)
+            except UsageError as e:
+                ui.error(f"{e}")
+                ui.console.print(f"[muted]{i18n.t('main.see_help')}[/]")
+                sys.exit(2)
+            run_legacy(opts)
+        else:
+            run_cli(argv)
     except KeyboardInterrupt:
-        console.print(f"[bold red]{gitmenArt}[/bold red]")
-        console.print(
-            ":skull: [bold red3]Gitmen execution interrupted; exiting.[/bold red3]"
-        )
-        sys.exit(0)
-
+        ui.console.print()
+        ui.console.print(f"[brand]☠[/] [muted]{ui.t('interrupted')}[/]")
+        sys.exit(130)
     except Exception as e:
-        print(f"Erro: {e}")
+        if os.environ.get("GITMEN_DEBUG"):
+            raise
+        from rich.markup import escape
+
+        ui.error(f"{escape(type(e).__name__)}: {escape(str(e))}")
+        ui.console.print(f"[muted]{ui.t('debug_hint')}[/]")
         sys.exit(1)
 
 

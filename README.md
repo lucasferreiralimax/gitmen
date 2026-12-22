@@ -1,152 +1,163 @@
 # GitMen
 
-GitMen is a command-line tool designed to streamline dependency management and Git repository status checks across multiple projects.
+[![PyPI](https://img.shields.io/pypi/v/gitmen)](https://pypi.org/project/gitmen/)
+[![Python](https://img.shields.io/pypi/pyversions/gitmen)](https://pypi.org/project/gitmen/)
+[![Tests](https://github.com/lucasferreiralimax/gitmen/actions/workflows/tests.yml/badge.svg)](https://github.com/lucasferreiralimax/gitmen/actions/workflows/tests.yml)
 
-For more information, you can visit the [GitMen project page on PyPI](https://pypi.org/project/gitmen)
+**Manage many Git and Node.js projects at once.** GitMen looks at every project in a folder
+(`~/Documents` by default) and lets you update dependencies, check Git status, pull, audit
+and clone, all with one command and one readable table.
 
-## Installation
+[Português](README.pt-BR.md)
 
-### Prerequisites
+![gitmen status](https://raw.githubusercontent.com/lucasferreiralimax/gitmen/master/docs/images/status.en.svg)
 
-- Python 3.x installed
-- npm installed (for Node.js projects)
-- Git installed
+## Contents
 
-### Installation Steps
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Updating dependencies](#updating-dependencies)
+- [Settings](#settings)
+- [GitHub token](#github-token)
+- [Old flags](#old-flags)
+- [Development](#development)
 
-1. **Install GitMen via pip** (recommended):
+## Install
 
-   ```bash
-   pip install gitmen
-   ```
+GitMen needs Python 3.9+, Git and Node.js/npm. [pipx](https://pipx.pypa.io) keeps it isolated:
 
-2. **Clone the GitMen repository** (optional, if you want to modify the source code):
+```bash
+pipx install gitmen        # or: pip install gitmen
+gitmen doctor              # checks git, node, npm, gh, yarn, pnpm, bun
+```
 
-   ```bash
-   git clone https://github.com/lucasferreiralimax/gitmen.git
-   cd gitmen
-   ```
+Shell completion (bash, zsh, fish, PowerShell):
 
-3. **Install Python dependencies** (if you cloned the repository):
+```bash
+gitmen --install-completion
+```
 
-   ```bash
-   pip install .
-   ```
+## Quick start
 
-4. **Make the script executable** (if needed):
+```bash
+gitmen                     # interactive menu
+gitmen install             # install dependencies in every project
+gitmen status              # branch, ahead/behind and changes of every repository
+gitmen outdated            # outdated dependencies of every Node project
+gitmen update my-app       # update my-app to the latest versions, commit and push
+gitmen pull                # git pull --ff-only everywhere
+```
 
-   ```bash
-   chmod +x gitmen.py
-   ```
+Projects are folder names inside the base folder. Use `-b` for another folder, before the command:
 
-5. **Optionally, you can create a symbolic link to run `gitmen` from anywhere**:
-   ```bash
-   ln -s /path/to/gitmen.py /usr/local/bin/gitmen
-   ```
+```bash
+gitmen -b ~/code status
+```
 
-## Usage
+## Commands
 
-### Basic Commands
+| Command | What it does |
+| --- | --- |
+| `gitmen install [projects]` | Install dependencies everywhere (npm, yarn, pnpm or bun per project), in parallel. `--missing` only where `node_modules` is missing, `--frozen` installs exactly the lockfile (`npm ci`). |
+| `gitmen update <projects>` | Update dependencies to their latest version, commit and push. |
+| `gitmen outdated` | Table of outdated packages per project (`--details` for each package), then offers to update. |
+| `gitmen audit` | Vulnerabilities by severity for every npm/pnpm project. |
+| `gitmen ncu <projects>` | `npm-check-updates -u`, install and commit. |
+| `gitmen ng <projects>` | `ng update` for Angular projects, then commit. |
+| `gitmen expo <projects>` | `expo install --fix` (no commit, so you can review). |
+| `gitmen status` | Branch, sync (↑ ahead, ↓ behind) and changes. `--fetch` refreshes first, `--dirty` hides clean repositories, `--files` lists the changed files. |
+| `gitmen pull` | `git pull --ff-only` in every repository, in parallel. |
+| `gitmen run <command>` | Run a command in every project with a `package.json`, e.g. `gitmen run npm test`. |
+| `gitmen clone <user> [repos]` | Clone a user's repositories. Existing folders are skipped. `--ssh`, `--no-forks`, `--no-archived`. |
+| `gitmen github [user]` | Who you follow and who follows you back. |
+| `gitmen doctor` | Check tools, Git identity, GitHub token and base folder. |
+| `gitmen config` | Show or change settings. |
+| `gitmen language [en\|pt]` | Interface language. |
 
-- **Update dependencies in a specific project directory:**
+Every command has its own help: `gitmen update --help`.
 
-  ```bash
-  gitmen -u /path/to/project_directory
-  ```
+## Updating dependencies
 
-- **Ignore specific dependencies during updates:**
+![gitmen update --dry-run](https://raw.githubusercontent.com/lucasferreiralimax/gitmen/master/docs/images/update.en.svg)
 
-  ```bash
-  gitmen -u /path/to/project_directory -i dependency1,dependency2
-  ```
+```bash
+gitmen update api,web                    # several projects, separated by commas
+gitmen update api --dry-run              # only show what would change
+gitmen update api -i react,typescript    # skip some packages
+gitmen update api -m "chore: deps"       # custom commit message
+gitmen update api --test                 # run the test script first; undo if it fails
+gitmen update api --pr                   # commit on a new branch and open a pull request (needs gh)
+gitmen update api --no-push              # commit only
+```
 
-- **Check outdated dependencies across all projects:**
+How it works, for each project:
 
-  ```bash
-  gitmen -a
-  ```
+1. Detects the package manager from `packageManager` in `package.json` or from the lockfile (npm, yarn, pnpm or bun).
+2. Lists outdated direct dependencies and installs their **latest** version.
+   Each package stays in its section (`dependencies` or `devDependencies`) and keeps its
+   version style: `^1.0.0` becomes `^2.0.0`, `~1.0.0` becomes `~2.0.0` and an exact `1.0.0` stays exact.
+3. Commits only `package.json` and the lockfile. If those files already had uncommitted
+   changes, the project is skipped so your work is never mixed into the update commit.
+4. Pushes, or opens a pull request with `--pr`.
 
-- **Check Git status in all projects:**
+If the install or the tests fail, `package.json` and the lockfile are restored.
 
-  ```bash
-  gitmen -g
-  ```
+Latest versions can include major updates with breaking changes. Use `--dry-run` or
+`gitmen outdated --details` first, and `--test` when the project has tests.
 
-- **Update dependencies using `npm-check-updates` and commit changes:**
-  ```bash
-  gitmen -n /path/to/project_directory
-  ```
+![gitmen outdated](https://raw.githubusercontent.com/lucasferreiralimax/gitmen/master/docs/images/outdated.en.svg)
 
-### Additional Commands
+## Settings
 
-- **Run a custom script on a project:**
+Settings live in `~/.gitmen_config.json` (or the file in `GITMEN_CONFIG`):
 
-  ```bash
-  gitmen -s "custom script command"
-  ```
+```bash
+gitmen config                                  # show everything
+gitmen config set base_dir ~/code              # default folder for every command
+gitmen config set ignore react,typescript      # always skip these packages
+gitmen config set commit_message "chore: deps" # default commit message
+gitmen config set push false                   # commit without pushing by default
+gitmen config unset ignore                     # back to the default
+```
 
-- **Run an Angular-specific update process:**
+`-b` and the `GITMEN_BASE` variable override `base_dir` for one run.
 
-  ```bash
-  gitmen ng /path/to/project_directory
-  ```
+## GitHub token
 
-- **Fix Expo project dependencies:**
+`gitmen clone` and `gitmen github` work without a token, but GitHub then allows only
+60 requests per hour and only public repositories are listed. GitMen uses, in this order:
 
-  ```bash
-  gitmen expo /path/to/project_directory
-  ```
+1. `GITHUB_TOKEN` or `GH_TOKEN`
+2. the token saved by `gitmen github --login` in `~/.gitmen_github.json` (readable only by you)
 
-- **Specify the base directory where projects are located (default is `~/Documents`):**
+With a token of your own account, `clone` also lists your private repositories.
 
-  ```bash
-  gitmen -b /path/to/base_directory -u /path/to/project_directory
-  ```
+## Old flags
 
-- **Use a custom commit message when updating dependencies:**
+The flags from GitMen 0.4 and 0.5 still work:
 
-  ```bash
-  gitmen -u /path/to/project_directory -m "your custom commit message"
-  ```
+| Old | New |
+| --- | --- |
+| `gitmen -u app -i react -m "msg"` | `gitmen update app -i react -m "msg"` |
+| `gitmen -n app` | `gitmen ncu app` |
+| `gitmen -a` | `gitmen outdated` |
+| `gitmen -g` | `gitmen status` |
+| `gitmen -s npm test` | `gitmen run npm test` |
+| `gitmen -v` | `gitmen --version` |
 
-- **Use a custom commit message with `npm-check-updates`:**
-  ```bash
-  gitmen -n /path/to/project_directory -m "your custom commit message"
-  ```
+## Development
 
-### Repository and GitHub Integration
+```bash
+git clone https://github.com/lucasferreiralimax/gitmen.git
+cd gitmen
+pipx install -e . --force   # or: pip install -e ".[dev]"
+pytest
+```
 
-- **Check GitHub repositories linked to your account:**
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog](CHANGELOG.md).
 
-  ```bash
-  gitmen github
-  ```
-
-- **Clone repositories from GitHub by username:**
-  ```bash
-  gitmen clone username
-  ```
-
-### Language and Version
-
-- **Select the language for the CLI interface:**
-
-  ```bash
-  gitmen language
-  ```
-
-- **Display program version:**
-
-  ```bash
-  gitmen -v
-  ```
-
-- **Display help message:**
-  ```bash
-  gitmen --help
-  ```
-
-## Learn More
+## Contact
 
 ### :performing_arts: Com quem você pode conversar sobre o projeto?
 
@@ -166,4 +177,3 @@ For more information, you can visit the [GitMen project page on PyPI](https://py
 
 - :ghost: [@lucasferreiralimax](https://github.com/lucasferreiralimax)
 - :email: [lucasferreiralimax@gmail.com](mailto:lucasferreiralimax@gmail.com)
-  `
