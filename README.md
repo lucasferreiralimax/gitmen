@@ -27,40 +27,49 @@ For more information, you can visit the [GitMen project page on PyPI](https://py
    cd gitmen
    ```
 
-3. **Install Python dependencies** (if you cloned the repository):
+3. **Install it in editable mode** (if you cloned the repository):
 
    ```bash
-   pip install .
+   pip install -e .
    ```
 
-4. **Make the script executable** (if needed):
+   The `gitmen` command is now available in your shell.
 
-   ```bash
-   chmod +x gitmen.py
-   ```
+### Running the tests
 
-5. **Optionally, you can create a symbolic link to run `gitmen` from anywhere**:
-   ```bash
-   ln -s /path/to/gitmen.py /usr/local/bin/gitmen
-   ```
+```bash
+pip install -e . pytest
+pytest
+```
 
 ## Usage
 
+Running `gitmen` with no arguments opens an interactive menu. Project names are
+relative to the base directory (`~/Documents` by default, change it with `-b`).
+
 ### Basic Commands
 
-- **Update dependencies in a specific project directory:**
+- **Update the dependencies of one or more projects to their latest version, then commit and push:**
 
   ```bash
-  gitmen -u /path/to/project_directory
+  gitmen -u my-project
+  gitmen -u project-a,project-b
   ```
 
 - **Ignore specific dependencies during updates:**
 
   ```bash
-  gitmen -u /path/to/project_directory -i dependency1,dependency2
+  gitmen -u my-project -i dependency1,dependency2
   ```
 
-- **Check outdated dependencies across all projects:**
+- **Use a custom commit message, or commit without pushing:**
+
+  ```bash
+  gitmen -u my-project -m "chore: update deps"
+  gitmen -u my-project --no-push
+  ```
+
+- **Check outdated dependencies across all projects (interactive):**
 
   ```bash
   gitmen -a
@@ -73,59 +82,57 @@ For more information, you can visit the [GitMen project page on PyPI](https://py
   ```
 
 - **Update dependencies using `npm-check-updates` and commit changes:**
+
   ```bash
-  gitmen -n /path/to/project_directory
+  gitmen -n my-project -m "your custom commit message"
+  ```
+
+- **Use another base directory (the order of the options does not matter):**
+
+  ```bash
+  gitmen -b ~/code -g
   ```
 
 ### Additional Commands
 
-- **Run a custom script on a project:**
+- **Run a command in every project that has a `package.json`:**
 
   ```bash
-  gitmen -s "custom script command"
+  gitmen -s npm run build
+  gitmen -s "npm run lint -- --fix"
   ```
 
-- **Run an Angular-specific update process:**
+- **Run an Angular-specific update process (`ng update`, then commit):**
 
   ```bash
-  gitmen ng /path/to/project_directory
+  gitmen ng my-angular-app
   ```
 
-- **Fix Expo project dependencies:**
+- **Fix Expo project dependencies (`npx expo install --fix`, no commit):**
 
   ```bash
-  gitmen expo /path/to/project_directory
-  ```
-
-- **Specify the base directory where projects are located (default is `~/Documents`):**
-
-  ```bash
-  gitmen -b /path/to/base_directory -u /path/to/project_directory
-  ```
-
-- **Use a custom commit message when updating dependencies:**
-
-  ```bash
-  gitmen -u /path/to/project_directory -m "your custom commit message"
-  ```
-
-- **Use a custom commit message with `npm-check-updates`:**
-  ```bash
-  gitmen -n /path/to/project_directory -m "your custom commit message"
+  gitmen expo my-expo-app
   ```
 
 ### Repository and GitHub Integration
 
-- **Check GitHub repositories linked to your account:**
+- **Compare who you follow with who follows you back:**
 
   ```bash
   gitmen github
   ```
 
-- **Clone repositories from GitHub by username:**
+- **Clone repositories from GitHub by username** (existing folders are skipped):
+
   ```bash
   gitmen clone username
+  gitmen clone username repo-a,repo-b
   ```
+
+GitMen reads a token from `GITHUB_TOKEN` (or `GH_TOKEN`) when set. Otherwise it
+uses the token saved by `gitmen github` in `~/.gitmen_github.json` (readable only
+by your user). With a token of your own account, `clone` also lists your private
+repositories, and the GitHub rate limit goes from 60 to 5000 requests per hour.
 
 ### Language and Version
 
@@ -142,6 +149,7 @@ For more information, you can visit the [GitMen project page on PyPI](https://py
   ```
 
 - **Display help message:**
+
   ```bash
   gitmen --help
   ```
